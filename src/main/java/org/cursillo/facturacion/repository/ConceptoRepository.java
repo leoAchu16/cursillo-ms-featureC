@@ -16,4 +16,10 @@ public interface ConceptoRepository extends JpaRepository<Concepto, Integer> {
     Page<Concepto> search(@Param("nombre") String nombre, Pageable pageable);
     Page<Concepto> findAllByActivoTrue(Pageable pageable);
     Optional<Concepto> findByIdConceptoAndActivoTrue(Integer idConcepto);
+    Optional<Concepto> findFirstByNombreIgnoreCaseAndActivoTrueOrderByIdConcepto(String nombre);
+
+    // ¿Hay otro concepto activo con ese nombre? (sin distinguir mayúsculas; al crear, idExcluido = 0)
+    @Query("SELECT COUNT(c) > 0 FROM Concepto c WHERE LOWER(TRIM(c.nombre)) = LOWER(TRIM(:nombre)) " +
+            "AND c.activo = true AND c.idConcepto <> :idExcluido")
+    boolean existeOtroConNombre(@Param("nombre") String nombre, @Param("idExcluido") Integer idExcluido);
 }
