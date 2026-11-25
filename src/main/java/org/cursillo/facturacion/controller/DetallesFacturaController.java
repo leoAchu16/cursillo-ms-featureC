@@ -56,7 +56,7 @@ public class DetallesFacturaController {
     @ApiResponse(responseCode = "200", description = "Detalle encontrado")
     @ApiResponse(responseCode = "404", description = "Detalle no encontrado o inactivo")
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ALUMNO', 'SECRETARIA')")
+    @PreAuthorize("hasRole('SECRETARIA')")
     public ResponseEntity<DetallesFacturaDTO> getById(@PathVariable Integer id) {
         log.info("GET /detalles-facturas/{}", id);
         return ResponseEntity.ok(service.getById(id));
@@ -65,7 +65,7 @@ public class DetallesFacturaController {
     @Operation(summary = "Listar detalles de factura activos (paginado)")
     @ApiResponse(responseCode = "200", description = "Página de detalles")
     @GetMapping
-    @PreAuthorize("hasAnyRole('ALUMNO', 'SECRETARIA')")
+    @PreAuthorize("hasRole('SECRETARIA')")
     public ResponseEntity<Page<DetallesFacturaDTO>> getAll(@ParameterObject Pageable pageable) {
         log.info("GET /detalles-facturas - page={}, size={}", pageable.getPageNumber(), pageable.getPageSize());
         return ResponseEntity.ok(service.getAll(pageable));
