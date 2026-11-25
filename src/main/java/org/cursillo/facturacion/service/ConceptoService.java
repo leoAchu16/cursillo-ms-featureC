@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class ConceptoService {
 
+    private static final int LARGO_MAXIMO_NOMBRE = 100;
+
     private final ConceptoRepository repository;
     private final ConceptoMapper mapper;
 
@@ -25,27 +27,41 @@ public class ConceptoService {
 
     @CachePut(value = "conceptos", key = "#result.idConcepto")
     public ConceptoDTO create(ConceptoDTO dto) {
-        Concepto entity = mapper.toEntity(dto);
-        entity.setIdConcepto(null);
+        String nombre = validarNombre(dto.getNombre());
+        Integer montoBase = validarMonto(dto.getMontoBase());
+        validarNombreLibre(nombre, 0);
+
+        Concepto entity = new Concepto();
+        entity.setNombre(nombre);
+        entity.setMontoBase(montoBase);
         return mapper.toDTO(repository.save(entity));
     }
 
     // Actualiza el objeto en Redis si existe, o guarda el nuevo valor resultante
     @CachePut(value = "conceptos", key = "#id")
     public ConceptoDTO update(Integer id, ConceptoDTO dto) {
-        Concepto existente = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Concepto no encontrado: " + id));
-        existente.setNombre(dto.getNombre());
-        existente.setMontoBase(dto.getMontoBase());
+        Concepto existente = buscarActivo(id);
+        String nombre = validarNombre(dto.getNombre());
+        Integer montoBase = validarMonto(dto.getMontoBase());
+
+        // Si el nombre no cambia no se controla: así se puede corregir el monto de un concepto ya repetido
+        if (!nombre.equalsIgnoreCase(existente.getNombre().trim())) {
+            if (ConceptosDeInscripcion.incluye(existente.getNombre())) {
+                throw new IllegalArgumentException("El concepto '" + existente.getNombre()
+                        + "' lo usan las inscripciones: no se le puede cambiar el nombre");
+            }
+            validarNombreLibre(nombre, id);
+        }
+
+        existente.setNombre(nombre);
+        existente.setMontoBase(montoBase);
         return mapper.toDTO(repository.save(existente));
     }
 
     // Busca primero en Redis (clave conceptos::<id>). Si no existe, consulta Supabase y lo guarda en Redis.
     @Cacheable(value = "conceptos", key = "#id")
     public ConceptoDTO getById(Integer id) {
-        Concepto entity = repository.findByIdConceptoAndActivoTrue(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Concepto no encontrado: " + id));
-        return mapper.toDTO(entity);
+        return mapper.toDTO(buscarActivo(id));
     }
 
     // Sin caché: Las búsquedas y paginados no se cachean directamente
@@ -61,9 +77,45 @@ public class ConceptoService {
     // Elimina el registro guardado en Redis cuando se realiza el borrado lógico
     @CacheEvict(value = "conceptos", key = "#id")
     public void delete(Integer id) {
-        Concepto entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Concepto no encontrado: " + id));
+        Concepto entity = buscarActivo(id);
+        // Si está repetido se puede eliminar, siempre que quede otro con el mismo nombre
+        if (ConceptosDeInscripcion.incluye(entity.getNombre())
+                && !repository.existeOtroConNombre(entity.getNombre(), id)) {
+            throw new IllegalArgumentException("El concepto '" + entity.getNombre()
+                    + "' lo usan las inscripciones: no se puede eliminar");
+        }
         entity.setActivo(false); // borrado lógico
         repository.save(entity);
+    }
+
+    // ---------- FUNCIONES AUXILIARES ----------
+
+    private Concepto buscarActivo(Integer id) {
+        return repository.findByIdConceptoAndActivoTrue(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Concepto no encontrado: " + id));
+    }
+
+    private String validarNombre(String nombre) {
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre del concepto es obligatorio");
+        }
+        String limpio = nombre.trim();
+        if (limpio.length() > LARGO_MAXIMO_NOMBRE) {
+            throw new IllegalArgumentException("El nombre no puede tener más de " + LARGO_MAXIMO_NOMBRE + " caracteres");
+        }
+        return limpio;
+    }
+
+    private Integer validarMonto(Integer montoBase) {
+        if (montoBase == null || montoBase < 0) {
+            throw new IllegalArgumentException("El monto base debe ser un número mayor o igual a 0");
+        }
+        return montoBase;
+    }
+
+    private void validarNombreLibre(String nombre, Integer idExcluido) {
+        if (repository.existeOtroConNombre(nombre, idExcluido)) {
+            throw new IllegalArgumentException("Ya existe un concepto con el nombre '" + nombre + "'");
+        }
     }
 }
