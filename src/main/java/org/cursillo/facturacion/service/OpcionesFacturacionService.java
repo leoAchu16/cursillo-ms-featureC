@@ -2,7 +2,10 @@ package org.cursillo.facturacion.service;
 
 import org.cursillo.commons.entities.Enums.EstadoPago;
 import org.cursillo.commons.entities.Inscripciones.DetallesInscripcion;
+import org.cursillo.commons.entities.Inscripciones.Inscripcion;
+import org.cursillo.commons.entities.descuentos.Descuento;
 import org.cursillo.facturacion.dto.AlumnoResumenDTO;
+import org.cursillo.facturacion.dto.DetalleInscripcionPendienteDTO;
 import org.cursillo.facturacion.dto.InscripcionPendienteDTO;
 import org.cursillo.facturacion.repository.AlumnoRepository;
 import org.cursillo.facturacion.repository.InscripcionRepository;
@@ -41,13 +44,22 @@ public class OpcionesFacturacionService {
     @Transactional(readOnly = true)
     public List<InscripcionPendienteDTO> listarInscripcionesPendientes(Integer idAlumno) {
         return inscripcionRepository.findByAlumnoYEstado(idAlumno, EstadoPago.PENDIENTE).stream()
-                .map(i -> new InscripcionPendienteDTO(
-                        i.getIdInscripcion(),
-                        i.getFechaInscripcion(),
-                        i.getTotal(),
-                        i.getDetalles().stream()
-                                .map(DetallesInscripcion::getConceptoDescripcion)
-                                .toList()))
+                .map(this::toPendiente)
                 .toList();
+    }
+
+    private InscripcionPendienteDTO toPendiente(Inscripcion i) {
+        Descuento descuento = i.getDescuento();
+        return new InscripcionPendienteDTO(
+                i.getIdInscripcion(),
+                i.getFechaInscripcion(),
+                i.getDetalles().stream().mapToInt(DetallesInscripcion::getCosto).sum(),
+                descuento != null ? descuento.getNombre() : null,
+                descuento != null ? descuento.getPorcentaje() : null,
+                i.getTotal(),
+                i.getDetalles().stream().map(DetallesInscripcion::getConceptoDescripcion).toList(),
+                i.getDetalles().stream()
+                        .map(d -> new DetalleInscripcionPendienteDTO(d.getConceptoDescripcion(), d.getCosto()))
+                        .toList());
     }
 }
