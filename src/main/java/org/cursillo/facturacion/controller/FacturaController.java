@@ -6,6 +6,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.cursillo.commons.dto.FacturaDTO;
 import org.cursillo.commons.entities.Enums.MetodoPago;
+import org.cursillo.facturacion.dto.ResumenMesDTO;
+import org.cursillo.facturacion.exception.ResourceNotFoundException;
+import org.cursillo.facturacion.security.UsuarioActual;
 import org.cursillo.facturacion.service.FacturaService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,15 +30,18 @@ public class FacturaController {
     private static final Logger log = LoggerFactory.getLogger(FacturaController.class);
 
     private final FacturaService service;
+    private final UsuarioActual usuarioActual;
 
-    public FacturaController(FacturaService service) {
+    public FacturaController(FacturaService service, UsuarioActual usuarioActual) {
         this.service = service;
+        this.usuarioActual = usuarioActual;
     }
 
     @Operation(summary = "Crear una factura con sus detalles",
-            description = "Requiere idAlumno, idSecretaria e idInscripcion. Marca la inscripción como pagada.")
+            description = "Cobra una inscripción pendiente (idInscripcion), otros conceptos (detallesFactura) o ambos. "
+                    + "El total, las líneas de la inscripción y la secretaria los define el backend.")
     @ApiResponse(responseCode = "201", description = "Factura creada")
-    @ApiResponse(responseCode = "400", description = "Falta idInscripcion o la cantidad de un detalle")
+    @ApiResponse(responseCode = "400", description = "Datos inválidos, inscripción ya pagada o no hay nada que cobrar")
     @PostMapping
     @PreAuthorize("hasRole('SECRETARIA')")
     public ResponseEntity<FacturaDTO> create(@RequestBody FacturaDTO dto) {
@@ -44,7 +50,7 @@ public class FacturaController {
     }
 
     @Operation(summary = "Actualizar una factura",
-            description = "Actualiza RUC, total, método de pago y fecha. No modifica los detalles.")
+            description = "Actualiza RUC, método de pago y fecha. No modifica el total ni los detalles.")
     @ApiResponse(responseCode = "200", description = "Factura actualizada")
     @ApiResponse(responseCode = "404", description = "Factura no encontrada")
     @PutMapping("/{id}")
@@ -61,7 +67,13 @@ public class FacturaController {
     @PreAuthorize("hasAnyRole('ALUMNO', 'SECRETARIA')")
     public ResponseEntity<FacturaDTO> getById(@PathVariable Integer id) {
         log.info("GET /facturas/{}", id);
-        return ResponseEntity.ok(service.getById(id));
+        FacturaDTO factura = service.getById(id);
+        // El chequeo va acá y no en el service porque getById está cacheado (@Cacheable):
+        // la caché es compartida entre usuarios. Se responde 404 para no revelar que existe.
+        if (usuarioActual.esSoloAlumno() && !usuarioActual.esDuenho(factura.getIdAlumno())) {
+            throw new ResourceNotFoundException("Factura no encontrada: " + id);
+        }
+        return ResponseEntity.ok(factura);
     }
 
     @Operation(summary = "Listar facturas activas (paginado)")
@@ -87,6 +99,16 @@ public class FacturaController {
             @ParameterObject Pageable pageable) {
         log.info("GET /facturas/search - q={}, metodoPago={}", q, metodoPago);
         return ResponseEntity.ok(service.search(q, metodoPago, pageable));
+    }
+
+    @Operation(summary = "Resumen de lo facturado en el mes actual",
+            description = "Cantidad de facturas activas emitidas en el mes y suma de sus totales.")
+    @ApiResponse(responseCode = "200", description = "Resumen del mes")
+    @GetMapping("/resumen-mes")
+    @PreAuthorize("hasRole('SECRETARIA')")
+    public ResponseEntity<ResumenMesDTO> resumenDelMes() {
+        log.info("GET /facturas/resumen-mes");
+        return ResponseEntity.ok(service.resumenDelMes());
     }
 
     @Operation(summary = "Eliminar una factura (borrado lógico)")
