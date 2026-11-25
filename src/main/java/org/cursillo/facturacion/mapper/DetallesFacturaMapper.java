@@ -24,6 +24,8 @@ public class DetallesFacturaMapper {
         dto.setIdDetalleFactura(entity.getIdDetalleFactura());
         dto.setIdFactura(entity.getFactura().getIdFactura());
         dto.setIdConcepto(entity.getConcepto().getIdConcepto());
+        // También si el concepto ya fue eliminado: la factura tiene que seguir mostrando qué se cobró
+        dto.setNombreConcepto(entity.getConcepto().getNombre());
         dto.setSubtotal(entity.getSubtotal());
         dto.setCantidad(entity.getCantidad());
         return dto;
