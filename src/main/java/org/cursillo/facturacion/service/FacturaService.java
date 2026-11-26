@@ -167,7 +167,8 @@ public class FacturaService {
 
     // Las búsquedas avanzadas no se cachean directamente
     public Page<FacturaDTO> search(String texto, MetodoPago metodoPago, Pageable pageable) {
-        Integer idAlumno = usuarioActual.esSoloAlumno() ? usuarioActual.id() : null;
+        // null busca en las de todos: si el token de un alumno no trae id, no debe encontrar ninguna
+        Integer idAlumno = usuarioActual.esSoloAlumno() ? Objects.requireNonNullElse(usuarioActual.id(), -1) : null;
         return facturaRepository.search(texto, metodoPago, idAlumno, pageable).map(facturaMapper::toDTO);
     }
 
