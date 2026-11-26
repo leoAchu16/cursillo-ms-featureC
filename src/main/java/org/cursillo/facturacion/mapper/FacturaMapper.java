@@ -33,6 +33,12 @@ public class FacturaMapper {
         dto.setMetodoPago(org.cursillo.commons.dto.MetodoPago.valueOf(entity.getMetodoPago().name()));
         dto.setFechaEmision(entity.getFechaEmision());
 
+        // Descuento de la inscripción cobrada. No cambia: una inscripción pagada no admite otro descuento
+        if (entity.getInscripcion() != null && entity.getInscripcion().getDescuento() != null) {
+            dto.setNombreDescuento(entity.getInscripcion().getDescuento().getNombre());
+            dto.setPorcentajeDescuento(entity.getInscripcion().getDescuento().getPorcentaje());
+        }
+
         if (entity.getDetalles() != null) {
             List<DetallesFacturaDTO> detallesDTO = entity.getDetalles().stream()
                     .map(detallesFacturaMapper::toDTO)
